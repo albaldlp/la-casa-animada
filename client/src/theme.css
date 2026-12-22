@@ -1,0 +1,185 @@
+@import "tailwindcss";
+@import "tailwindcss-safe-area";
+
+@theme {
+  --text-xs: 12px;
+  --text-xs--line-height: 16px;
+  --text-sm: 14px;
+  --text-sm--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-lg: 18px;
+  --text-lg--line-height: 28px;
+  --text-xl: 20px;
+  --text-xl--line-height: 28px;
+  --text-2xl: 24px;
+  --text-2xl--line-height: 32px;
+  --text-3xl: 30px;
+  --text-3xl--line-height: 36px;
+}
+
+:root {
+  /* The house video sits on this exact grey, so the page matches it in both modes. */
+  color-scheme: light;
+  --bg: #d8d8e0;
+  --surface: #ffffff;
+  --text: #1d1d22;
+  --dim: #5c5c66;
+  --border: #1d1d22;
+  --accent: #f4b8c9;
+  --on-accent: #1d1d22;
+  --radius: 14px;
+  --space-surface: var(--surface);
+  --space-surface-alt: var(--surface);
+  --space-muted: var(--dim);
+  --space-border: var(--border);
+  --space-accent: var(--accent);
+  font-family: ui-rounded, "Arial Rounded MT Bold", "Helvetica Rounded", system-ui, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+/* La ofi-style chunky button: white, dark border, hard shadow.
+   In the components layer so Tailwind bg-* utilities can recolour it. */
+@layer components {
+.btn-hard {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 2px solid #1d1d22;
+  border-radius: 12px;
+  background: #fff;
+  color: #1d1d22;
+  box-shadow: 0 3px 0 #1d1d22;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.06s ease, box-shadow 0.06s ease, background 0.15s ease;
+}
+.btn-hard:hover {
+  background: #fdf6e3;
+}
+.btn-hard:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #1d1d22;
+}
+.btn-hard:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+}
+
+@keyframes blob-bob {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg);
+  }
+  50% {
+    transform: translateY(-7%) rotate(2deg);
+  }
+}
+.blob-walking {
+  animation: blob-bob 0.34s ease-in-out infinite;
+}
+
+@keyframes bubble-pop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px) scale(0.85);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+.chat-bubble {
+  animation: bubble-pop 0.18s ease-out;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -10px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+.zone-toast {
+  animation: toast-in 0.25s ease-out;
+}
+
+@keyframes rise-bubble {
+  0% {
+    transform: translateY(0) scale(0.6);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-110px) scale(1.15);
+    opacity: 0;
+  }
+}
+.rise-bubble {
+  animation: rise-bubble 2.2s ease-in infinite;
+}
+
+@keyframes steam-up {
+  0% {
+    transform: translateY(0) scaleX(1);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.8;
+  }
+  100% {
+    transform: translateY(-64px) scaleX(1.6);
+    opacity: 0;
+  }
+}
+.steam {
+  animation: steam-up 1.8s ease-out infinite;
+}
+
+@keyframes tv-glow {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+.tv-glow {
+  animation: tv-glow 1.6s ease-in-out infinite;
+}
+
+@keyframes tap-ripple {
+  from {
+    transform: translate(-50%, -50%) scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: translate(-50%, -50%) scale(1.6);
+    opacity: 0;
+  }
+}
+.tap-ripple {
+  animation: tap-ripple 0.55s ease-out forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blob-walking,
+  .rise-bubble,
+  .steam,
+  .tv-glow {
+    animation: none;
+  }
+}
