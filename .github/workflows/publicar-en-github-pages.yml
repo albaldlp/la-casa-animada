@@ -1,0 +1,65 @@
+# Publica «La casa» en GitHub Pages (gratis) cada vez que subes cambios a main
+# en albaldlp/la-casa-animada → https://albaldlp.github.io/la-casa-animada/
+# Antes de la primera vez: en el repositorio, Settings → Pages → Build and
+# deployment → Source: «GitHub Actions». Guía completa en PUBLICAR.md.
+name: Publicar La casa en GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Descargar el código
+        uses: actions/checkout@v4
+
+      - name: Comprobar el vídeo y el póster de la casa
+        run: |
+          missing=0
+          for asset in client/src/assets/casa.mp4 client/src/assets/casa-poster.jpg; do
+            if [ ! -s "$asset" ]; then
+              echo "::error title=Falta un archivo del juego::No está $asset. Súbelo a esa ruta en la rama main (Add file → Upload files) y vuelve a ejecutar este workflow."
+              missing=1
+            fi
+          done
+          exit "$missing"
+
+      - name: Instalar Bun
+        uses: oven-sh/setup-bun@v2
+
+      # El package.json de la raíz es el de Muse; para el sitio público
+      # manda el de publicar/ (sin dependencias privadas).
+      - name: Instalar dependencias del sitio público
+        run: |
+          cp publicar/package.json package.json
+          bun install
+
+      - name: Construir el juego
+        run: bun publicar/build-publico.mjs
+
+      - name: Preparar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Subir el sitio
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: publicar/dist
+
+      - name: Desplegar
+        id: deployment
+        uses: actions/deploy-pages@v4
