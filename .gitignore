@@ -1,0 +1,17 @@
+node_modules/
+publicar/dist/
+client/dist/
+server/dist/
+.bun-cache/
+*.tsbuildinfo
+.space-build/
+.space-build-cloudflare/
+.space-build-cvm/
+.harness/
+audits/
+app.db
+app.db-shm
+app.db-wal
+blobs/
+*.muse-github-snapshot-sync.json
+*.muse-github-snapshot-sync.json.tmp-*
