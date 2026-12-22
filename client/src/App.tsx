@@ -24,49 +24,11 @@ import {
   isWalkable,
   moveWithCollision,
   nearestWalkable,
-  randomNpcSpot,
-  stepAsidePoint,
   zoneAt,
   type Pt,
   type Spot,
 } from "./game/world";
 
-interface Npc {
-  id: string;
-  name: string;
-  outfit: Outfit;
-  pos: Pt;
-  path: Pt[];
-  pauseUntil: number;
-  facing: 1 | -1;
-  blockedSince: number;
-  asideCooldownUntil: number;
-}
-
-const NPC_DEFS: Array<{ id: string; name: string; outfit: Outfit; start: Pt }> = [
-  { id: "marta", name: "Marta", outfit: { head: "gorra", neck: "nada", shirt: "jersey-arbol", backpack: "nada" }, start: { x: 760, y: 255 } },
-  { id: "leo", name: "Leo", outfit: { head: "cascos", neck: "nada", shirt: "jersey-copos", backpack: "mochila-verde" }, start: { x: 1148, y: 318 } },
-  { id: "sofia", name: "Sofía", outfit: { head: "cuernos-reno", neck: "bufanda-navidena", shirt: "jersey-reno", backpack: "mochila-rosa" }, start: { x: 493, y: 480 } },
-];
-
-const NPC_PHRASES = [
-  "Qué bien se está en esta casa.",
-  "¿Alguien se apunta a un futbolín?",
-  "La cocina huele de maravilla.",
-  "Me encanta la zona de la tele.",
-  "Luego me echo un baño de burbujas.",
-  "¿Has visto qué luz entra en el salón?",
-  "Ping pong después, ¿vale?",
-  "Esta casa es mi sitio favorito.",
-];
-const NPC_REPLIES = [
-  "¡Hola! Qué alegría verte por casa.",
-  "Totalmente de acuerdo.",
-  "Jaja, ¡buenísimo!",
-  "¿Te apetece un partido luego?",
-  "Yo estaba pensando lo mismo.",
-  "Cuéntame más…",
-];
 const DISHES = [
   "¡Tortilla de patatas en marcha!",
   "Preparando unas tostadas ricas…",
@@ -92,6 +54,9 @@ export function App() {
   const [initialLocal] = useState(() => loadLocalProfile());
 
   const [name, setName] = useState(initialLocal?.name ?? "");
+  // Solo aparece en casa quien ha entrado con nombre: hasta guardar el
+  // personaje no se pinta ni se cuenta a nadie (ni a ti).
+  const [enteredName, setEnteredName] = useState(() => sanitizeName(initialLocal?.name ?? ""));
   const [outfit, setOutfit] = useState<Outfit>(initialLocal?.outfit ?? EMPTY_OUTFIT);
   const [records, setRecords] = useState({
     bestPingpong: initialLocal?.bestPingpong ?? 0,
@@ -118,7 +83,6 @@ export function App() {
   const [chatInput, setChatInput] = useState("");
   const [messages, setMessages] = useState<Array<{ who: string; text: string }>>([]);
   const [playerBubble, setPlayerBubble] = useState<{ text: string; key: number } | null>(null);
-  const [npcBubbles, setNpcBubbles] = useState<Record<string, { text: string; key: number }>>({});
   const [zoneToast, setZoneToast] = useState<{ label: string; key: number } | null>(null);
   const [nearSpot, setNearSpot] = useState<Spot | null>(null);
   const [playerMoving, setPlayerMoving] = useState(false);
@@ -133,8 +97,6 @@ export function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const playerElRef = useRef<HTMLDivElement>(null);
   const playerFlipRef = useRef<HTMLDivElement>(null);
-  const npcElRefs = useRef<Record<string, HTMLDivElement | null>>({});
-  const npcFlipRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const remoteElRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const remoteFlipRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const multiplayerRef = useRef<CasaMultiplayer | null>(null);
@@ -149,12 +111,6 @@ export function App() {
     facing: 1 as 1 | -1,
     moving: false,
   });
-  const npcsRef = useRef<Npc[]>(
-    NPC_DEFS.map((d) => ({
-      id: d.id, name: d.name, outfit: d.outfit, pos: { ...d.start }, path: [],
-      pauseUntil: 0, facing: 1, blockedSince: 0, asideCooldownUntil: 0,
-    })),
-  );
   const keysRef = useRef<Set<string>>(new Set());
   const dpadRef = useRef<Pt>({ x: 0, y: 0 });
   const cameraRef = useRef({ scale: 0.5, cx: WORLD_W / 2, cy: WORLD_H / 2 });
@@ -202,17 +158,6 @@ export function App() {
     setPlayerBubble({ text, key: Date.now() + Math.random() });
   }, []);
 
-  const showNpcBubble = useCallback((npc: Npc, text: string) => {
-    setNpcBubbles((prev) => ({ ...prev, [npc.id]: { text, key: Date.now() + Math.random() } }));
-    window.setTimeout(() => {
-      setNpcBubbles((prev) => {
-        const next = { ...prev };
-        delete next[npc.id];
-        return next;
-      });
-    }, 4200);
-  }, []);
-
   useEffect(() => {
     if (!playerBubble) return;
     const t = window.setTimeout(() => setPlayerBubble(null), 4200);
@@ -235,8 +180,9 @@ export function App() {
   }, []);
 
   // ── Multijugador ──────────────────────────────────────────────────────────
-  // Sin claves de Supabase (o sin conexión) el gestor queda en «solo» y el
-  // juego funciona como siempre, con Marta, Leo y Sofía de compañeros.
+  // Solo aparecen personas reales conectadas que han entrado con nombre.
+  // Sin claves de Supabase (o sin conexión) el gestor queda en «solo» y en
+  // casa solo estás tú: no se inventa compañía.
   const ensureMultiplayer = useCallback((playerName: string, playerOutfit: Outfit) => {
     const cleanName = sanitizeName(playerName);
     if (!cleanName) return;
@@ -324,6 +270,7 @@ export function App() {
       futbolinWins: Math.max(recordsRef.current.futbolinWins, profile.data.futbolinWins),
     };
     setName(serverName);
+    setEnteredName(serverName);
     setOutfit(serverOutfit);
     setRecords(mergedRecords);
     saveLocalProfile({ name: serverName, outfit: serverOutfit, ...mergedRecords });
@@ -337,6 +284,7 @@ export function App() {
       return;
     }
     setName(cleanName);
+    setEnteredName(cleanName);
     saveLocalProfile({ name: cleanName, outfit, ...recordsRef.current });
     // Sincroniza con el servidor de Muse si existe; en GitHub Pages no hay
     // servidor y el fallo se ignora (manda localStorage).
@@ -345,24 +293,15 @@ export function App() {
     multiplayerRef.current?.updateProfile(cleanName, outfit);
     setModal(null);
     showPlayerBubble(`¡Hola! Soy ${cleanName}`);
-    if ((multiplayerRef.current?.remotes.size ?? 0) === 0) {
-      window.setTimeout(() => showNpcBubble(pick(npcsRef.current), "¡Hola! Pasa, pasa."), 1400);
-    }
-  }, [name, outfit, ensureMultiplayer, showPlayerBubble, showNpcBubble]);
+  }, [name, outfit, ensureMultiplayer, showPlayerBubble]);
 
-  // Personajes sólidos para colisiones y rutas: compañeros y jugadores reales.
+  // Personajes sólidos para colisiones y rutas: solo jugadores reales.
   const solidBlockers = useCallback(
-    () => [
-      ...npcsRef.current.map((n) => ({ ...n.pos, radius: 18 })),
-      ...[...(multiplayerRef.current?.remotes.values() ?? [])].map((r) => ({ ...r.pos, radius: 16 })),
-    ],
+    () => [...(multiplayerRef.current?.remotes.values() ?? [])].map((r) => ({ ...r.pos, radius: 16 })),
     [],
   );
   const solidPositions = useCallback(
-    () => [
-      ...npcsRef.current.map((n) => n.pos),
-      ...[...(multiplayerRef.current?.remotes.values() ?? [])].map((r) => r.pos),
-    ],
+    () => [...(multiplayerRef.current?.remotes.values() ?? [])].map((r) => r.pos),
     [],
   );
 
@@ -375,15 +314,6 @@ export function App() {
     saveLocalProfile({ name: sanitizeName(nameRef.current), outfit: outfitRef.current, ...next });
     void api.saveScore(args).catch(() => {});
   }, []);
-
-  // Ambient NPC chatter.
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (modalRef.current || minigameRef.current) return;
-      if (Math.random() < 0.75) showNpcBubble(pick(npcsRef.current), pick(NPC_PHRASES));
-    }, 13000);
-    return () => window.clearInterval(id);
-  }, [showNpcBubble]);
 
   // Measure the game frame.
   useEffect(() => {
@@ -486,7 +416,7 @@ export function App() {
     };
   }, []);
 
-  // Main game loop: movement, NPCs, camera, zone/spot detection.
+  // Main game loop: movement, real players, camera, zone/spot detection.
   useEffect(() => {
     let raf = 0;
     let last = performance.now();
@@ -576,8 +506,8 @@ export function App() {
           moving = result.moving;
           if (result.facing !== 0) player.facing = result.facing;
           if (result.blocked) {
-            // Someone is standing in the way: they step aside (below);
-            // if we are still stuck after a moment, re-route.
+            // A real player is standing in the way; if we are still
+            // stuck after a moment, re-route around them.
             if (player.stuckSince === 0) player.stuckSince = now;
             else if (now - player.stuckSince > 1400 && player.dest) {
               player.path = findPath(player.pos, player.dest, solidPositions());
@@ -592,93 +522,6 @@ export function App() {
       if (moving !== player.moving) {
         player.moving = moving;
         setPlayerMoving(moving);
-      }
-
-      // --- NPC wandering. They pause only in open spots inside rooms,
-      // never in doorways or corridors, and they are solid — so when
-      // the player comes close or their route is blocked, they step
-      // aside to a nearby point further from the player instead of
-      // parking where the player needs to pass.
-      const wanderPath = (npc: Npc): Pt[] => {
-        for (let tries = 0; tries < 12; tries++) {
-          const remotePositions = [...(multiplayerRef.current?.remotes.values() ?? [])].map((r) => r.pos);
-          const target = randomNpcSpot([
-            player.pos,
-            ...npcsRef.current.filter((n) => n !== npc).map((n) => n.pos),
-            ...remotePositions,
-          ]);
-          const path = findPath(npc.pos, target, [
-            player.pos,
-            ...npcsRef.current.filter((n) => n !== npc).map((n) => n.pos),
-            ...remotePositions,
-          ]);
-          const end = path[path.length - 1];
-          if (end && Math.hypot(end.x - target.x, end.y - target.y) < 20) return path;
-        }
-        return [];
-      };
-      const stepAside = (npc: Npc): boolean => {
-        if (now < npc.asideCooldownUntil) return false;
-        const aside = stepAsidePoint(npc.pos, player.pos);
-        if (!aside) return false;
-        npc.path = [aside];
-        npc.pauseUntil = 0;
-        npc.asideCooldownUntil = now + 2600;
-        return true;
-      };
-      for (const npc of npcsRef.current) {
-        let npcMoving = false;
-        const distToPlayer = Math.hypot(npc.pos.x - player.pos.x, npc.pos.y - player.pos.y);
-        if (distToPlayer < 92) {
-          // Yield the corridor unless already heading away from the
-          // player: a visitor ambling the same way at half speed, or
-          // queued behind another visitor, must not wall the player in.
-          const heading = npc.path[npc.path.length - 1];
-          const headingAway =
-            heading !== undefined &&
-            Math.hypot(heading.x - player.pos.x, heading.y - player.pos.y) > distToPlayer + 60 &&
-            now >= npc.pauseUntil;
-          if (!headingAway) stepAside(npc);
-        }
-        if (now >= npc.pauseUntil) {
-          if (npc.path.length === 0) {
-            npc.path = wanderPath(npc);
-            if (npc.path.length === 0) npc.pauseUntil = now + 1500;
-          }
-          const others = [
-            { ...player.pos, radius: 30 },
-            ...npcsRef.current.filter((n) => n !== npc).map((n) => ({ ...n.pos, radius: 24 })),
-            ...[...(multiplayerRef.current?.remotes.values() ?? [])].map((r) => ({ ...r.pos, radius: 24 })),
-          ];
-          const result = stepActor(npc.pos, npc.path, now < npc.asideCooldownUntil ? 95 : 56, dt, others);
-          npcMoving = result.moving;
-          if (result.facing !== 0) npc.facing = result.facing;
-          if (result.blocked) {
-            if (npc.blockedSince === 0) npc.blockedSince = now;
-            else if (now - npc.blockedSince > 700) {
-              npc.blockedSince = 0;
-              if (!stepAside(npc)) {
-                npc.path = wanderPath(npc);
-                if (npc.path.length === 0) npc.pauseUntil = now + 900 + Math.random() * 1400;
-              }
-            }
-          } else {
-            npc.blockedSince = 0;
-          }
-          if (npc.path.length === 0 && !npcMoving && !result.blocked) {
-            npc.pauseUntil = now + 2200 + Math.random() * 4200;
-          }
-        }
-        const el = npcElRefs.current[npc.id];
-        if (el) {
-          el.style.transform = `translate(${npc.pos.x - 26}px, ${npc.pos.y - 66}px)`;
-          el.style.zIndex = String(Math.round(npc.pos.y));
-        }
-        const flip = npcFlipRefs.current[npc.id];
-        if (flip) {
-          flip.style.transform = `scaleX(${npc.facing})`;
-          flip.classList.toggle("blob-walking", npcMoving);
-        }
       }
 
       // --- jugadores reales: interpolación suave entre posiciones de red
@@ -793,19 +636,9 @@ export function App() {
     addMessage(sanitizeName(name) || "Tú", text);
     blip(700, 0.08);
     // A quien esté conectado le llega por Supabase Realtime (o por el
-    // transporte local de prueba). En solitario responden los compañeros.
-    const sent = multiplayerRef.current?.sendChat(text) ?? false;
-    const someoneReal = (multiplayerRef.current?.remotes.size ?? 0) > 0;
-    if (!sent || !someoneReal) {
-      if (Math.random() < 0.8) {
-        const npc = pick(npcsRef.current);
-        window.setTimeout(() => {
-          const reply = pick(NPC_REPLIES);
-          showNpcBubble(npc, reply);
-          addMessage(npc.name, reply);
-        }, 1300 + Math.random() * 900);
-      }
-    }
+    // transporte local de prueba). Si no hay nadie más, nadie responde:
+    // solo hablan las personas reales que están en casa.
+    multiplayerRef.current?.sendChat(text);
   };
 
   const dpadButton = (label: string, dir: Pt, glyph: string) => (
@@ -832,8 +665,8 @@ export function App() {
     </button>
   );
 
-  const displayName = sanitizeName(name) || "Tú";
-  const population = connection.status === "connected" ? remoteList.length + 1 : remoteList.length;
+  const displayName = enteredName || sanitizeName(name) || "Tú";
+  const population = remoteList.length + (enteredName ? 1 : 0);
   const presenceDot =
     connection.status === "connected"
       ? "bg-[#3fae5a]"
@@ -937,39 +770,6 @@ export function App() {
                 />
               ))}
 
-            {/* NPC visitors */}
-            {NPC_DEFS.map((def) => (
-              <div
-                key={def.id}
-                ref={(el) => {
-                  npcElRefs.current[def.id] = el;
-                }}
-                className="pointer-events-none absolute left-0 top-0"
-                style={{ width: 52, height: 73 }}
-              >
-                {npcBubbles[def.id] && (
-                  <div
-                    key={npcBubbles[def.id]?.key}
-                    className="chat-bubble absolute bottom-[calc(100%+34px)] left-1/2 z-20 w-max max-w-[190px] -translate-x-1/2 rounded-2xl border-2 border-[#1d1d22] bg-white px-3 py-1.5 text-center text-[15px] font-semibold leading-snug shadow-[0_3px_0_#1d1d22]"
-                  >
-                    {npcBubbles[def.id]?.text}
-                  </div>
-                )}
-                <div className="absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#1d1d22] bg-white/95 px-2.5 py-0.5 text-[14px] font-bold leading-none">
-                  {def.name}
-                </div>
-                <div className="absolute bottom-[-4px] left-1/2 h-3 w-10 -translate-x-1/2 rounded-full bg-black/20 blur-[2px]" aria-hidden />
-                <div
-                  ref={(el) => {
-                    npcFlipRefs.current[def.id] = el;
-                  }}
-                  className="h-full w-full"
-                >
-                  <Blob outfit={def.outfit} title={def.name} />
-                </div>
-              </div>
-            ))}
-
             {/* Jugadores reales conectados */}
             {remoteList.map((remote) => (
               <div
@@ -1003,26 +803,16 @@ export function App() {
               </div>
             ))}
 
-            {/* Player */}
+            {/* Player: solo apareces en casa tras entrar con tu nombre */}
+            {enteredName && (
             <div ref={playerElRef} className="absolute left-0 top-0" style={{ width: 58, height: 81 }}>
               {playerBubble && (
                 <div
                   key={playerBubble.key}
-                  className={`chat-bubble absolute left-1/2 z-20 w-max max-w-[210px] -translate-x-1/2 rounded-2xl border-2 border-[#1d1d22] bg-[#fff7cf] px-3 py-1.5 text-center text-[15px] font-semibold leading-snug shadow-[0_3px_0_#1d1d22] ${nearSpot && !modal && !minigame ? "bottom-[calc(100%+78px)]" : "bottom-[calc(100%+36px)]"}`}
+                  className={`chat-bubble absolute left-1/2 z-20 w-max max-w-[210px] -translate-x-1/2 rounded-2xl border-2 border-[#1d1d22] bg-[#fff7cf] px-3 py-1.5 text-center text-[15px] font-semibold leading-snug shadow-[0_3px_0_#1d1d22] bottom-[calc(100%+36px)]`}
                 >
                   {playerBubble.text}
                 </div>
-              )}
-              {nearSpot && !modal && !minigame && (
-                <button
-                  type="button"
-                  data-ui
-                  className="btn-hard absolute bottom-[calc(100%+34px)] left-1/2 z-20 -translate-x-1/2 whitespace-nowrap bg-[#f7e8a0] px-3 py-1 text-[15px] font-extrabold"
-                  onClick={() => interact(nearSpot)}
-                  aria-label={`${nearSpot.label} (tecla E)`}
-                >
-                  {nearSpot.id === "tv" && tvOn ? "Apagar la tele" : nearSpot.label} · E
-                </button>
               )}
               <div className="absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#1d1d22] bg-[#f4b8c9] px-2.5 py-0.5 text-[14px] font-extrabold leading-none">
                 {displayName}
@@ -1034,6 +824,7 @@ export function App() {
                 </div>
               </div>
             </div>
+            )}
           </div>
 
           {/* Fixed UI inside the frame */}
@@ -1065,30 +856,38 @@ export function App() {
               aria-expanded={presenceOpen}
               aria-label={
                 connection.status === "connected"
-                  ? `Conectado: ${population} en casa. Ver quién está`
+                  ? population <= 1
+                    ? "Conectado: solo tú en casa. Ver quién está"
+                    : `Conectado: ${population} personas en casa. Ver quién está`
                   : connection.status === "full"
                     ? "La casa está llena. Ver detalles"
                     : connection.status === "reconnecting"
-                      ? "Reconectando. Ver quién está en casa"
+                      ? "Sin conexión, reconectando. Solo tú en casa. Ver detalles"
                       : connection.status === "connecting"
                         ? "Conectando. Ver quién está en casa"
-                        : "En solitario. Ver quién está en casa"
+                        : "Sin conexión. Solo tú en casa. Ver detalles"
               }
             >
               <span className={`h-2.5 w-2.5 rounded-full ${presenceDot}`} aria-hidden />
               {connection.status === "connected" ? (
                 <>
                   <span className="hidden sm:inline">{connection.simulated ? "Prueba local · " : "Conectado · "}</span>
-                  {population} en casa
+                  {population <= 1 ? "Solo tú en casa" : `${population} en casa`}
                 </>
               ) : connection.status === "full" ? (
                 "Casa llena"
               ) : connection.status === "reconnecting" ? (
-                "Reconectando…"
+                <>
+                  <span className="hidden sm:inline">Sin conexión · </span>Solo tú
+                </>
               ) : connection.status === "connecting" ? (
                 "Conectando…"
+              ) : enteredName ? (
+                <>
+                  <span className="hidden sm:inline">Sin conexión · </span>Solo tú en casa
+                </>
               ) : (
-                "En solitario"
+                "Sin conexión"
               )}
             </button>
             {presenceOpen && (
@@ -1097,19 +896,28 @@ export function App() {
                   Jugadores conectados
                 </p>
                 <ul className="space-y-1.5 text-sm font-semibold">
-                  <li className="flex items-center gap-2">
-                    <span className={`h-2.5 w-2.5 rounded-full ${presenceDot}`} aria-hidden /> {displayName} (tú)
-                  </li>
+                  {enteredName && (
+                    <li className="flex items-center gap-2">
+                      <span className={`h-2.5 w-2.5 rounded-full ${presenceDot}`} aria-hidden /> {enteredName} (tú)
+                    </li>
+                  )}
                   {remoteList.map((remote) => (
                     <li key={remote.id} className="flex items-center gap-2">
                       <span className="h-2.5 w-2.5 rounded-full bg-[#3fae5a]" aria-hidden /> {remote.name}
                     </li>
                   ))}
                 </ul>
-                {connection.status === "solo" && (
+                {!enteredName && (
                   <p className="mt-2 text-xs leading-snug text-neutral-500">
-                    Ahora juegas en solitario. Cuando el multijugador esté activado, aquí verás a
-                    quien entre en casa y podréis pasear y chatear juntos.
+                    Pon tu nombre en «Mi personaje» para entrar en casa. Solo aparecen las
+                    personas reales que han entrado con su nombre.
+                  </p>
+                )}
+                {connection.status === "solo" && enteredName && (
+                  <p className="mt-2 text-xs leading-snug text-neutral-500">
+                    Sin conexión con el resto de la casa: ahora mismo solo estás tú. Cuando la
+                    conexión esté activa, aquí verás a las personas reales que entren con su
+                    nombre.
                   </p>
                 )}
                 {connection.status === "connected" && connection.simulated && (
@@ -1121,31 +929,21 @@ export function App() {
                 {connection.status === "connected" && !connection.simulated && remoteList.length === 0 && (
                   <p className="mt-2 text-xs leading-snug text-neutral-500">
                     Todavía no ha entrado nadie más. Comparte el enlace del juego y quien entre
-                    aparecerá paseando por casa.
+                    con su nombre aparecerá paseando por casa.
                   </p>
                 )}
                 {connection.status === "reconnecting" && (
                   <p className="mt-2 text-xs leading-snug text-neutral-500">
-                    Se ha perdido la conexión y estamos reconectando. Mientras tanto sigues en
-                    casa en solitario.
+                    Se ha perdido la conexión y estamos reconectando. Mientras tanto solo
+                    apareces tú en casa.
                   </p>
                 )}
                 {connection.status === "full" && (
                   <p className="mt-2 text-xs leading-snug text-neutral-500">
-                    La casa está llena ahora mismo ({MAX_PLAYERS} personas). Puedes seguir jugando
-                    en solitario y probar a entrar dentro de un rato recargando la página.
+                    La casa está llena ahora mismo ({MAX_PLAYERS} personas). Puedes seguir
+                    paseando por casa y probar a entrar dentro de un rato recargando la página.
                   </p>
                 )}
-                <p className="mb-1.5 mt-3 text-xs font-extrabold uppercase tracking-wide text-neutral-500">
-                  Compañeros de casa
-                </p>
-                <ul className="space-y-1.5 text-sm font-semibold text-neutral-600">
-                  {NPC_DEFS.map((npc) => (
-                    <li key={npc.id} className="flex items-center gap-2">
-                      <span className="h-2.5 w-2.5 rounded-full bg-[#c9c9d4]" aria-hidden /> {npc.name}
-                    </li>
-                  ))}
-                </ul>
               </div>
             )}
           </div>
@@ -1162,7 +960,7 @@ export function App() {
                 El enlace que has abierto indica un servidor multijugador distinto del habitual
                 (<span className="font-bold text-[#1d1d22]">{pendingHost}</span>). Si conectas, tu
                 nombre, tu personaje y tus mensajes de chat irán a ese proyecto. Si no lo
-                reconoces, juega en solitario.
+                reconoces, no conectes.
               </p>
               <div className="mt-3 flex gap-2">
                 <button
@@ -1184,7 +982,7 @@ export function App() {
                     setPendingHost(null);
                   }}
                 >
-                  Jugar en solitario
+                  No conectar
                 </button>
               </div>
             </div>
@@ -1195,7 +993,7 @@ export function App() {
               className="zone-toast absolute left-1/2 top-14 z-30 w-max max-w-[92%] -translate-x-1/2 rounded-2xl border-2 border-[#1d1d22] bg-[#fff7cf] px-4 py-2 text-center text-sm font-extrabold shadow-[0_3px_0_#1d1d22]"
               role="status"
             >
-              La casa está llena ahora mismo. Puedes jugar en solitario y probar a entrar dentro de
+              La casa está llena ahora mismo. Puedes pasear por casa y probar a entrar dentro de
               un rato.
             </div>
           )}
@@ -1267,6 +1065,23 @@ export function App() {
             {dpadButton("Mover hacia abajo", { x: 0, y: 1 }, "↓")}
             {dpadButton("Mover hacia la derecha", { x: 1, y: 0 }, "→")}
           </div>
+
+          {/* Botón táctil de interacción: aparece solo cerca de un elemento
+              interactivo, grande y fijo sobre las flechas (sin taparlas ni
+              tapar el chat). En escritorio sigue valiendo la tecla E. */}
+          {nearSpot && enteredName && !modal && !minigame && !chatOpen && (
+            <div className="absolute bottom-[7.25rem] right-3 z-30 sm:bottom-24" data-ui>
+              <button
+                type="button"
+                className="btn-hard min-h-14 max-w-[72vw] whitespace-nowrap bg-[#f7e8a0] px-5 py-3 text-lg font-extrabold shadow-[0_4px_0_#1d1d22]"
+                onClick={() => interact(nearSpot)}
+                aria-label={`${nearSpot.id === "tv" && tvOn ? "Apagar la tele" : nearSpot.label} (toca el botón o pulsa la tecla E)`}
+              >
+                ▶ {nearSpot.id === "tv" && tvOn ? "Apagar la tele" : nearSpot.label}
+                <span className="hidden text-sm font-bold text-neutral-500 md:inline">· E</span>
+              </button>
+            </div>
+          )}
 
           {/* Minigames */}
           {minigame === "futbolin" && (
@@ -1390,7 +1205,7 @@ export function App() {
                     Si hay más gente conectada, la verás pasear por casa con su nombre en azul y
                     podréis hablar por el chat. Arriba a la derecha ves quién está dentro.
                   </li>
-                  <li>Acércate a los minijuegos para jugar: futbolín, ping pong, la tele, la cocina y la bañera.</li>
+                  <li>Acércate a los minijuegos para jugar: futbolín, ping pong, la tele, la cocina y la bañera. Cuando estés cerca aparecerá un botón grande con la acción: tócalo para jugar (en el ordenador también vale la tecla E).</li>
                   <li>Con «Acercar» la cámara te sigue por la casa.</li>
                 </ul>
                 <button
@@ -1407,7 +1222,7 @@ export function App() {
       </main>
 
       <footer className="mx-auto hidden w-full max-w-[1400px] py-2.5 text-center text-sm font-medium text-[#5c5c66] sm:block">
-        Flechas o WASD para moverte · Mayús para correr · E para interactuar · toca el suelo para caminar hasta allí
+        Flechas o WASD para moverte · Mayús para correr · toca el botón de acción o pulsa E para interactuar · toca el suelo para caminar hasta allí
       </footer>
     </div>
   );
