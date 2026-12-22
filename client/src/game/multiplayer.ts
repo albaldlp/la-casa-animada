@@ -29,8 +29,8 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from "@supaba
 import { normalizeOutfit, type Outfit } from "./Blob";
 import { WORLD_H, WORLD_W, isWalkable, nearestWalkable, type Pt } from "./world";
 
-export const SUPABASE_URL = "https://TU-PROYECTO.supabase.co";
-export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_PEGA_AQUI_TU_CLAVE_PUBLICABLE";
+export const SUPABASE_URL = "https://fbcnxkgoftapufzdaypv.supabase.co/";
+export const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_mEoVp-9H8hQLt4gMEIuUZw_Hz3egBAG";
 
 /** Canal público único de la casa. */
 export const CASA_CHANNEL = "la-casa";
