@@ -112,7 +112,11 @@ export function App() {
     moving: false,
   });
   const keysRef = useRef<Set<string>>(new Set());
-  const dpadRef = useRef<Pt>({ x: 0, y: 0 });
+  // Joystick analógico (móvil): vector -1..1 en cada eje; su magnitud manda
+  // en la velocidad (suave cerca del centro, correr al empujar al máximo).
+  const joystickRef = useRef<Pt>({ x: 0, y: 0 });
+  const joystickPointerRef = useRef<number | null>(null);
+  const joystickKnobRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef({ scale: 0.5, cx: WORLD_W / 2, cy: WORLD_H / 2 });
   const zoneRef = useRef<string | null>(null);
   const spotRef = useRef<string | null>(null);
@@ -486,20 +490,37 @@ export function App() {
       let moving = false;
       if (!blocked) {
         const keys = keysRef.current;
-        let vx = dpadRef.current.x;
-        let vy = dpadRef.current.y;
-        if (keys.has("arrowleft") || keys.has("a")) vx -= 1;
-        if (keys.has("arrowright") || keys.has("d")) vx += 1;
-        if (keys.has("arrowup") || keys.has("w")) vy -= 1;
-        if (keys.has("arrowdown") || keys.has("s")) vy += 1;
+        let kx = 0;
+        let ky = 0;
+        if (keys.has("arrowleft") || keys.has("a")) kx -= 1;
+        if (keys.has("arrowright") || keys.has("d")) kx += 1;
+        if (keys.has("arrowup") || keys.has("w")) ky -= 1;
+        if (keys.has("arrowdown") || keys.has("s")) ky += 1;
         const running = keys.has("shift");
-        if (vx !== 0 || vy !== 0) {
+        const joy = joystickRef.current;
+        const joyMag = Math.hypot(joy.x, joy.y);
+        // Zona muerta pequeña para que el pulgar apoyado no mueva al personaje.
+        const joyActive = joyMag > 0.14;
+        if (kx !== 0 || ky !== 0 || joyActive) {
           player.path = [];
           player.dest = null;
-          const len = Math.hypot(vx, vy);
-          const speed = running ? 265 : 158;
-          moveWithCollision(player.pos, (vx / len) * speed * dt, (vy / len) * speed * 0.84 * dt, solidBlockers());
-          if (vx !== 0) player.facing = vx < 0 ? -1 : 1;
+          let vx: number;
+          let vy: number;
+          let speed: number;
+          if (kx !== 0 || ky !== 0) {
+            const len = Math.hypot(kx, ky);
+            vx = kx / len;
+            vy = ky / len;
+            speed = running ? 265 : 158;
+          } else {
+            vx = joy.x / joyMag;
+            vy = joy.y / joyMag;
+            // Analógico: empujón corto = pasitos, a fondo = correr.
+            const push = Math.min(1, (joyMag - 0.14) / 0.86);
+            speed = 62 + 203 * Math.pow(push, 1.15);
+          }
+          moveWithCollision(player.pos, vx * speed * dt, vy * speed * 0.84 * dt, solidBlockers());
+          if (Math.abs(vx) > 0.18) player.facing = vx < 0 ? -1 : 1;
           moving = true;
         } else if (player.path.length > 0) {
           const result = stepActor(player.pos, player.path, running ? 250 : 168, dt, solidBlockers());
@@ -547,7 +568,7 @@ export function App() {
       // --- player DOM
       const playerEl = playerElRef.current;
       if (playerEl) {
-        playerEl.style.transform = `translate(${player.pos.x - 29}px, ${player.pos.y - 74}px)`;
+        playerEl.style.transform = `translate(${player.pos.x - 27}px, ${player.pos.y - 70}px)`;
         playerEl.style.zIndex = String(Math.round(player.pos.y) + 2);
       }
       if (playerFlipRef.current) playerFlipRef.current.style.transform = `scaleX(${player.facing})`;
@@ -641,29 +662,30 @@ export function App() {
     multiplayerRef.current?.sendChat(text);
   };
 
-  const dpadButton = (label: string, dir: Pt, glyph: string) => (
-    <button
-      type="button"
-      aria-label={label}
-      className="btn-hard h-11 w-11 text-lg font-extrabold sm:h-12 sm:w-12"
-      onPointerDown={(e) => {
-        e.preventDefault();
-        dpadRef.current = dir;
-        // A short tap still takes a step; holding walks continuously.
-        const player = playerRef.current;
-        player.path = [];
-        player.dest = null;
-        moveWithCollision(player.pos, dir.x * 30, dir.y * 25, solidBlockers());
-        if (dir.x !== 0) player.facing = dir.x < 0 ? -1 : 1;
-      }}
-      onPointerUp={() => (dpadRef.current = { x: 0, y: 0 })}
-      onPointerLeave={() => (dpadRef.current = { x: 0, y: 0 })}
-      onPointerCancel={() => (dpadRef.current = { x: 0, y: 0 })}
-      onContextMenu={(e) => e.preventDefault()}
-    >
-      {glyph}
-    </button>
-  );
+  // Joystick virtual: la palanca sigue al pulgar dentro de la base y el
+  // vector resultante (dirección + cuánto empujas) mueve al personaje.
+  const updateJoystick = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const maxTravel = rect.width / 2 - 30;
+    let dx = e.clientX - (rect.left + rect.width / 2);
+    let dy = e.clientY - (rect.top + rect.height / 2);
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxTravel) {
+      dx = (dx / dist) * maxTravel;
+      dy = (dy / dist) * maxTravel;
+    }
+    joystickRef.current = { x: dx / maxTravel, y: dy / maxTravel };
+    if (joystickKnobRef.current) {
+      joystickKnobRef.current.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    }
+  };
+  const resetJoystick = () => {
+    joystickPointerRef.current = null;
+    joystickRef.current = { x: 0, y: 0 };
+    if (joystickKnobRef.current) {
+      joystickKnobRef.current.style.transform = "translate(-50%, -50%)";
+    }
+  };
 
   const displayName = enteredName || sanitizeName(name) || "Tú";
   const population = remoteList.length + (enteredName ? 1 : 0);
@@ -702,7 +724,7 @@ export function App() {
           className="relative mx-auto min-h-0 w-full flex-1 touch-none overflow-hidden rounded-[26px] border-2 border-[#1d1d22] bg-[#d8d8e0] shadow-[0_6px_0_rgba(29,29,34,0.85)] md:aspect-[1680/720] md:w-[min(1400px,100%,calc((100dvh-152px)*2.3333))] md:flex-none"
           onPointerDown={tapFloor}
           role="application"
-          aria-label="La casa: toca el suelo para caminar o usa las flechas del teclado"
+          aria-label="La casa: toca el suelo para caminar, usa el joystick o las flechas del teclado"
         >
           {/* World: living video + characters, moved together by the camera */}
           <div
@@ -718,7 +740,7 @@ export function App() {
               muted
               loop
               playsInline
-              className="absolute inset-0 h-full w-full object-cover"
+              className="absolute inset-0 h-full w-full object-cover [filter:saturate(1.07)_contrast(1.015)]"
               aria-label="La casa ilustrada, con sus muñequitos en cada estancia"
             />
             {ripple && (
@@ -788,10 +810,10 @@ export function App() {
                     {remoteBubbles[remote.id]?.text}
                   </div>
                 )}
-                <div className="absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#1d1d22] bg-[#cfe8ff] px-2.5 py-0.5 text-[14px] font-extrabold leading-none">
+                <div className="absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#5c4a38]/70 bg-[#e3f0fb]/90 px-2.5 py-0.5 text-[14px] font-extrabold leading-none text-[#3d2f22] shadow-[0_2px_5px_rgba(92,74,56,0.25)]">
                   {remote.name}
                 </div>
-                <div className="absolute bottom-[-4px] left-1/2 h-3 w-10 -translate-x-1/2 rounded-full bg-black/20 blur-[2px]" aria-hidden />
+                <div className="absolute bottom-[-5px] left-1/2 h-3.5 w-12 -translate-x-1/2 rounded-full bg-[#5c4a38]/25 blur-[4px]" aria-hidden />
                 <div
                   ref={(el) => {
                     remoteFlipRefs.current[remote.id] = el;
@@ -805,7 +827,7 @@ export function App() {
 
             {/* Player: solo apareces en casa tras entrar con tu nombre */}
             {enteredName && (
-            <div ref={playerElRef} className="absolute left-0 top-0" style={{ width: 58, height: 81 }}>
+            <div ref={playerElRef} className="absolute left-0 top-0" style={{ width: 54, height: 76 }}>
               {playerBubble && (
                 <div
                   key={playerBubble.key}
@@ -814,10 +836,10 @@ export function App() {
                   {playerBubble.text}
                 </div>
               )}
-              <div className="absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#1d1d22] bg-[#f4b8c9] px-2.5 py-0.5 text-[14px] font-extrabold leading-none">
+              <div className="absolute -top-7 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-[#5c4a38]/70 bg-[#f9d7e0]/90 px-2.5 py-0.5 text-[14px] font-extrabold leading-none text-[#3d2f22] shadow-[0_2px_5px_rgba(92,74,56,0.25)]">
                 {displayName}
               </div>
-              <div className="absolute bottom-[-5px] left-1/2 h-3.5 w-11 -translate-x-1/2 rounded-full bg-black/25 blur-[2px]" aria-hidden />
+              <div className="absolute bottom-[-6px] left-1/2 h-4 w-13 -translate-x-1/2 rounded-full bg-[#5c4a38]/25 blur-[4px]" aria-hidden />
               <div ref={playerFlipRef} className="h-full w-full">
                 <div className={`h-full w-full ${playerMoving ? "blob-walking" : ""}`}>
                   <Blob outfit={outfit} title="Tu personaje" />
@@ -825,6 +847,27 @@ export function App() {
               </div>
             </div>
             )}
+            {/* Grano de papel y velo cálido sobre todo el mundo —vídeo y
+                muñequitos por igual— para que parezcan dibujados en la
+                misma hoja de la ilustración. */}
+            <div
+              className="pointer-events-none absolute inset-0 opacity-[0.05] mix-blend-overlay"
+              style={{
+                zIndex: 940,
+                backgroundImage:
+                  "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E\")",
+              }}
+              aria-hidden
+            />
+            <div
+              className="pointer-events-none absolute inset-0 mix-blend-multiply"
+              style={{
+                zIndex: 941,
+                background:
+                  "radial-gradient(ellipse at center, rgba(255,244,214,0.05) 55%, rgba(122,96,64,0.10) 100%)",
+              }}
+              aria-hidden
+            />
           </div>
 
           {/* Fixed UI inside the frame */}
@@ -1056,21 +1099,51 @@ export function App() {
             </button>
           </div>
 
-          {/* D-pad, bottom-right */}
-          <div className="absolute bottom-3 right-3 z-30 grid grid-cols-3 gap-1.5" data-ui aria-label="Flechas para moverte">
-            <span />
-            {dpadButton("Mover hacia arriba", { x: 0, y: -1 }, "↑")}
-            <span />
-            {dpadButton("Mover hacia la izquierda", { x: -1, y: 0 }, "←")}
-            {dpadButton("Mover hacia abajo", { x: 0, y: 1 }, "↓")}
-            {dpadButton("Mover hacia la derecha", { x: 1, y: 0 }, "→")}
-          </div>
+          {/* Joystick analógico, abajo a la derecha: en pantallas táctiles y
+              estrechas sustituye a las flechas; en escritorio manda el
+              teclado y no se muestra. Tocar el suelo sigue funcionando. */}
+          {enteredName && !modal && !minigame && !chatOpen && (
+            <div
+              data-ui
+              role="application"
+              aria-label="Joystick para moverte: arrastra la palanca en la dirección que quieras; cuanto más la empujes, más rápido caminas"
+              className="absolute bottom-4 right-4 z-30 hidden h-[132px] w-[132px] touch-none select-none rounded-full border-2 border-[#1d1d22]/80 bg-white/35 shadow-[0_4px_14px_rgba(29,29,34,0.25)] backdrop-blur-[2px] max-[900px]:block [@media(pointer:coarse)]:block"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                joystickPointerRef.current = e.pointerId;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                updateJoystick(e);
+              }}
+              onPointerMove={(e) => {
+                if (joystickPointerRef.current === e.pointerId) updateJoystick(e);
+              }}
+              onPointerUp={(e) => {
+                if (joystickPointerRef.current === e.pointerId) resetJoystick();
+              }}
+              onPointerCancel={resetJoystick}
+              onContextMenu={(e) => e.preventDefault()}
+            >
+              <span className="absolute left-1/2 top-1.5 -translate-x-1/2 text-[11px] font-black text-[#1d1d22]/45" aria-hidden>▲</span>
+              <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-[11px] font-black text-[#1d1d22]/45" aria-hidden>▼</span>
+              <span className="absolute left-2 top-1/2 -translate-y-1/2 text-[11px] font-black text-[#1d1d22]/45" aria-hidden>◀</span>
+              <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-black text-[#1d1d22]/45" aria-hidden>▶</span>
+              <div
+                ref={joystickKnobRef}
+                className="absolute left-1/2 top-1/2 h-[58px] w-[58px] rounded-full border-2 border-[#1d1d22] bg-[#f7e8a0] shadow-[0_3px_0_#1d1d22]"
+                style={{ transform: "translate(-50%, -50%)" }}
+                aria-hidden
+              >
+                <span className="absolute left-1/2 top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#1d1d22]/15" />
+              </div>
+            </div>
+          )}
 
           {/* Botón táctil de interacción: aparece solo cerca de un elemento
-              interactivo, grande y fijo sobre las flechas (sin taparlas ni
+              interactivo, grande y fijo sobre el joystick (sin taparlo ni
               tapar el chat). En escritorio sigue valiendo la tecla E. */}
           {nearSpot && enteredName && !modal && !minigame && !chatOpen && (
-            <div className="absolute bottom-[7.25rem] right-3 z-30 sm:bottom-24" data-ui>
+            <div className="absolute bottom-6 right-6 z-30 max-[900px]:bottom-[10.25rem] max-[900px]:right-4 [@media(pointer:coarse)]:bottom-[10.25rem] [@media(pointer:coarse)]:right-4" data-ui>
               <button
                 type="button"
                 className="btn-hard min-h-14 max-w-[72vw] whitespace-nowrap bg-[#f7e8a0] px-5 py-3 text-lg font-extrabold shadow-[0_4px_0_#1d1d22]"
@@ -1197,7 +1270,7 @@ export function App() {
               <div className="w-full max-w-[520px] rounded-3xl border-2 border-[#1d1d22] bg-[#23232b] p-5 text-white shadow-[0_6px_0_#1d1d22] sm:p-6">
                 <h2 className="mb-3 text-2xl font-extrabold">Cómo se juega</h2>
                 <ul className="space-y-2.5 font-medium leading-snug">
-                  <li>Muévete con las flechas o tocando el suelo (en el móvil, con las flechas de la esquina).</li>
+                  <li>Muévete con las flechas del teclado o tocando el suelo. En el móvil, arrastra el joystick de la esquina: cuanto más lo empujes, más rápido caminas (a fondo, corres).</li>
                   <li>Con Mayús corres.</li>
                   <li>Mi personaje: tu nombre y tus accesorios.</li>
                   <li>Chat, abajo a la izquierda: habla con quien esté en casa.</li>
@@ -1222,7 +1295,7 @@ export function App() {
       </main>
 
       <footer className="mx-auto hidden w-full max-w-[1400px] py-2.5 text-center text-sm font-medium text-[#5c5c66] sm:block">
-        Flechas o WASD para moverte · Mayús para correr · toca el botón de acción o pulsa E para interactuar · toca el suelo para caminar hasta allí
+        Flechas o WASD para moverte · Mayús para correr · en el móvil, el joystick de la esquina · toca el botón de acción o pulsa E para interactuar · toca el suelo para caminar hasta allí
       </footer>
     </div>
   );
