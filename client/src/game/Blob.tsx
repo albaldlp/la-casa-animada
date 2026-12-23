@@ -1,7 +1,10 @@
 // The pale-yellow blob character (dot eyes, no mouth, long arms, short legs)
 // drawn as SVG so accessories can be swapped live. The torso slot is a
 // Christmas jumper ("Jersey navideño") with knitted sleeves and a big motif
-// that stays legible at the small in-world size.
+// that stays legible at the small in-world size. Rendered in the house
+// illustration's own hand-drawn style (warm thin ink, pastel watercolour
+// fill, slight line wobble) so players blend into the scene instead of
+// looking pasted on top of it.
 import { useId } from "react";
 
 export interface Outfit {
@@ -89,12 +92,12 @@ export function normalizeOutfit(raw: Partial<Outfit>): Outfit {
   return out;
 }
 
-const INK = "#2b2b30";
-const BODY = "#f7e9ab";
-const BODY_SHADE = "#eed98f";
+const INK = "#5c4a38";
+const BODY = "#f8ecc0";
+const BODY_SHADE = "#efdc9f";
 const CREAM = "#fdf6e3";
-const RED = "#d64545";
-const GOLD = "#f2c14e";
+const RED = "#cf5b52";
+const GOLD = "#e9bd63";
 
 function Backpack({ id }: { id: string }) {
   if (id === "mochila-regalo") {
@@ -145,12 +148,12 @@ interface JumperStyle {
 }
 
 const JUMPERS: Record<string, JumperStyle> = {
-  "jersey-reno": { base: "#e0655f", trim: CREAM, cuff: CREAM },
-  "jersey-arbol": { base: "#5da87a", trim: "#c93b3b", cuff: "#c93b3b" },
-  "jersey-copos": { base: "#6d9fd0", trim: CREAM, cuff: CREAM },
+  "jersey-reno": { base: "#d9776b", trim: CREAM, cuff: CREAM },
+  "jersey-arbol": { base: "#6fae86", trim: "#c25a52", cuff: "#c25a52" },
+  "jersey-copos": { base: "#7fa8cc", trim: CREAM, cuff: CREAM },
   "jersey-papa-noel": { base: RED, trim: CREAM, cuff: CREAM },
   "jersey-rayas": { base: CREAM, trim: RED, cuff: "#3e7d54" },
-  "jersey-muneco": { base: "#40798a", trim: RED, cuff: RED },
+  "jersey-muneco": { base: "#5b8a99", trim: RED, cuff: RED },
 };
 
 function Flake({ cx, cy, r }: { cx: number; cy: number; r: number }) {
@@ -307,10 +310,10 @@ function Jumper({ id }: { id: string }) {
     <g strokeLinejoin="round">
       {/* knitted sleeves over the long arms, hands poking out of the cuffs */}
       <g fill="none" strokeLinecap="round">
-        <path d="M29 63 L21 90" stroke={INK} strokeWidth="17" />
-        <path d="M71 63 L79 90" stroke={INK} strokeWidth="17" />
-        <path d="M29 63 L21 90" stroke={base} strokeWidth="13" />
-        <path d="M71 63 L79 90" stroke={base} strokeWidth="13" />
+        <path d="M29 63 L21 90" stroke={INK} strokeWidth="15.6" />
+        <path d="M71 63 L79 90" stroke={INK} strokeWidth="15.6" />
+        <path d="M29 63 L21 90" stroke={base} strokeWidth="13.4" />
+        <path d="M71 63 L79 90" stroke={base} strokeWidth="13.4" />
         {id === "jersey-rayas" && (
           <>
             <path d="M26.3 72 L24.3 79" stroke={RED} strokeWidth="13" />
@@ -345,7 +348,7 @@ function Jumper({ id }: { id: string }) {
       <g clipPath={`url(#${clipId})`}>
         <JumperMotif id={id} />
       </g>
-      <path d={TORSO} fill="none" stroke={INK} strokeWidth="3" />
+      <path d={TORSO} fill="none" stroke={INK} strokeWidth="2.6" />
     </g>
   );
 }
@@ -410,9 +413,9 @@ function Head({ id }: { id: string }) {
   if (id === "cascos") {
     return (
       <g stroke={INK} strokeWidth="3" strokeLinejoin="round">
-        <path d="M24 40 Q26 8 50 8 Q74 8 76 40" fill="none" strokeWidth="6" stroke="#d64545" />
-        <rect x="14" y="34" width="16" height="30" rx="8" fill="#e05252" />
-        <rect x="70" y="34" width="16" height="30" rx="8" fill="#e05252" />
+        <path d="M24 40 Q26 8 50 8 Q74 8 76 40" fill="none" strokeWidth="6" stroke="#cf5b52" />
+        <rect x="14" y="34" width="16" height="30" rx="8" fill="#d96a61" />
+        <rect x="70" y="34" width="16" height="30" rx="8" fill="#d96a61" />
         <circle cx="22" cy="49" r="4" fill="#ffd94d" stroke="none" />
         <circle cx="78" cy="49" r="4" fill="#ffd94d" stroke="none" />
       </g>
@@ -477,34 +480,66 @@ function Head({ id }: { id: string }) {
   return null;
 }
 
+const BODY_PATH =
+  "M50 6 Q76 6 77 44 Q78 84 74 108 Q72 120 50 120 Q28 120 26 108 Q22 84 23 44 Q24 6 50 6 Z";
+
+// Dibujado para fundirse con la ilustración de la casa: tinta cálida y fina
+// en vez de contorno negro duro, relleno amarillo pálido con degradado y
+// manchas suaves tipo acuarela, y un leve temblor de trazo a mano
+// (feTurbulence) sobre todo el muñequito, accesorios incluidos.
 export function Blob({ outfit, title }: { outfit: Outfit; title?: string }) {
+  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+  const gradId = `cuerpo-${uid}`;
+  const clipId = `recorte-${uid}`;
+  const wobbleId = `trazo-${uid}`;
   return (
     <svg viewBox="0 0 100 140" role="img" aria-label={title ?? "Muñequito amarillo"} className="block h-full w-full">
-      <Backpack id={outfit.backpack} />
-      {/* legs */}
-      <g fill={BODY} stroke={INK} strokeWidth="3" strokeLinejoin="round">
-        <path d="M34 112 L34 132 Q34 137 40 137 L46 137 Q50 137 50 131 L50 112 Z" />
-        <path d="M50 112 L50 131 Q50 137 54 137 L60 137 Q66 137 66 132 L66 112 Z" />
+      <defs>
+        <linearGradient id={gradId} x1="0" y1="0" x2="0.35" y2="1">
+          <stop offset="0%" stopColor="#fdf3cd" />
+          <stop offset="55%" stopColor={BODY} />
+          <stop offset="100%" stopColor="#efdb9e" />
+        </linearGradient>
+        <clipPath id={clipId}>
+          <path d={BODY_PATH} />
+        </clipPath>
+        <filter id={wobbleId} x="-6%" y="-6%" width="112%" height="112%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="ruido" />
+          <feDisplacementMap in="SourceGraphic" in2="ruido" scale="1.7" />
+        </filter>
+      </defs>
+      <g filter={`url(#${wobbleId})`} strokeLinecap="round">
+        <Backpack id={outfit.backpack} />
+        {/* legs */}
+        <g fill={BODY} stroke={INK} strokeWidth="2.4" strokeLinejoin="round">
+          <path d="M34 112 L34 132 Q34 137 40 137 L46 137 Q50 137 50 131 L50 112 Z" />
+          <path d="M50 112 L50 131 Q50 137 54 137 L60 137 Q66 137 66 132 L66 112 Z" />
+        </g>
+        {/* long arms */}
+        <g fill={BODY_SHADE} stroke={INK} strokeWidth="2.4" strokeLinejoin="round">
+          <path d="M28 58 Q14 66 15 96 Q15 112 22 113 Q29 114 30 100 L32 70 Z" />
+          <path d="M72 58 Q86 66 85 96 Q85 112 78 113 Q71 114 70 100 L68 70 Z" />
+        </g>
+        {/* body: degradado pastel + manchas de acuarela recortadas al cuerpo */}
+        <path d={BODY_PATH} fill={`url(#${gradId})`} />
+        <g clipPath={`url(#${clipId})`}>
+          <ellipse cx="38" cy="30" rx="17" ry="22" fill="#fff8dc" opacity="0.4" />
+          <ellipse cx="66" cy="86" rx="15" ry="26" fill="#e8cf8f" opacity="0.28" />
+          <ellipse cx="34" cy="98" rx="12" ry="16" fill="#f3ddba" opacity="0.35" />
+          {/* sombra suave del borde derecho, como en los personajes dibujados */}
+          <path d="M68 12 Q78 40 76 84 Q75 108 66 118 L78 118 L78 8 Z" fill="#e3c98c" opacity="0.3" />
+        </g>
+        <path d={BODY_PATH} fill="none" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" opacity="0.88" />
+        <Jumper id={outfit.shirt} />
+        {/* dot eyes, no mouth */}
+        <circle cx="42" cy="38" r="2.5" fill={INK} />
+        <circle cx="58" cy="38" r="2.5" fill={INK} />
+        {/* mejillas apenas insinuadas, tono pastel de la ilustración */}
+        <ellipse cx="34" cy="46" rx="4.6" ry="2.8" fill="#f2b8a0" opacity="0.35" />
+        <ellipse cx="66" cy="46" rx="4.6" ry="2.8" fill="#f2b8a0" opacity="0.35" />
+        <Neck id={outfit.neck} />
+        <Head id={outfit.head} />
       </g>
-      {/* long arms */}
-      <g fill={BODY_SHADE} stroke={INK} strokeWidth="3" strokeLinejoin="round">
-        <path d="M28 58 Q14 66 15 96 Q15 112 22 113 Q29 114 30 100 L32 70 Z" />
-        <path d="M72 58 Q86 66 85 96 Q85 112 78 113 Q71 114 70 100 L68 70 Z" />
-      </g>
-      {/* body */}
-      <path
-        d="M50 6 Q76 6 77 44 Q78 84 74 108 Q72 120 50 120 Q28 120 26 108 Q22 84 23 44 Q24 6 50 6 Z"
-        fill={BODY}
-        stroke={INK}
-        strokeWidth="3"
-        strokeLinejoin="round"
-      />
-      <Jumper id={outfit.shirt} />
-      {/* dot eyes, no mouth */}
-      <circle cx="42" cy="38" r="2.6" fill={INK} />
-      <circle cx="58" cy="38" r="2.6" fill={INK} />
-      <Neck id={outfit.neck} />
-      <Head id={outfit.head} />
     </svg>
   );
 }
