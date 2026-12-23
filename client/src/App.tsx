@@ -401,7 +401,7 @@ export function App() {
           const player = playerRef.current;
           player.path = [];
           player.dest = null;
-          moveWithCollision(player.pos, dir.x * 22, dir.y * 18, solidBlockers());
+          moveWithCollision(player.pos, dir.x * 17.6, dir.y * 14.4, solidBlockers());
           if (dir.x !== 0) player.facing = dir.x < 0 ? -1 : 1;
         }
       }
@@ -511,19 +511,20 @@ export function App() {
             const len = Math.hypot(kx, ky);
             vx = kx / len;
             vy = ky / len;
-            speed = running ? 265 : 158;
+            // Velocidades a 0,8× de las originales, misma proporción.
+            speed = running ? 212 : 126.4;
           } else {
             vx = joy.x / joyMag;
             vy = joy.y / joyMag;
-            // Analógico: empujón corto = pasitos, a fondo = correr.
+            // Analógico: empujón corto = pasitos, a fondo = correr (0,8×).
             const push = Math.min(1, (joyMag - 0.14) / 0.86);
-            speed = 62 + 203 * Math.pow(push, 1.15);
+            speed = 49.6 + 162.4 * Math.pow(push, 1.15);
           }
           moveWithCollision(player.pos, vx * speed * dt, vy * speed * 0.84 * dt, solidBlockers());
           if (Math.abs(vx) > 0.18) player.facing = vx < 0 ? -1 : 1;
           moving = true;
         } else if (player.path.length > 0) {
-          const result = stepActor(player.pos, player.path, running ? 250 : 168, dt, solidBlockers());
+          const result = stepActor(player.pos, player.path, running ? 200 : 134.4, dt, solidBlockers());
           moving = result.moving;
           if (result.facing !== 0) player.facing = result.facing;
           if (result.blocked) {
