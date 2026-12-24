@@ -15,11 +15,11 @@ function Panel({
   children: React.ReactNode;
 }) {
   return (
-    <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/35 p-3">
-      <div className="w-full max-w-[560px] rounded-3xl border-2 border-[#1d1d22] bg-white p-4 shadow-[0_6px_0_#1d1d22] sm:p-5">
+    <div className="modal-overlay bg-black/35" data-ui>
+      <div className="modal-panel w-full max-w-[560px] rounded-3xl border-2 border-[#1d1d22] bg-white p-3 shadow-[0_6px_0_#1d1d22] sm:p-5">
         <div className="mb-3 flex items-center justify-between gap-3">
-          <h2 className="text-xl font-extrabold text-[#1d1d22]">{title}</h2>
-          <button type="button" className="btn-hard px-3 py-1 text-sm font-bold" onClick={onClose} aria-label={`Cerrar ${title}`}>
+          <h2 className="text-lg font-extrabold text-[#1d1d22] sm:text-xl">{title}</h2>
+          <button type="button" className="btn-hard min-h-10 min-w-10 px-3 py-1 text-sm font-bold" onClick={onClose} aria-label={`Cerrar ${title}`}>
             ✕
           </button>
         </div>
@@ -107,7 +107,7 @@ export function Futbolin({ onClose, blip, onWin }: MiniProps & { onWin: () => vo
 
   return (
     <Panel title="Futbolín" onClose={onClose}>
-      <div className="relative h-44 overflow-hidden rounded-2xl border-2 border-[#1d1d22] bg-[#7fc98f]">
+      <div className="minigame-field relative overflow-hidden rounded-2xl border-2 border-[#1d1d22] bg-[#7fc98f]">
         <div className="absolute left-1/2 top-0 h-full w-0.5 -translate-x-1/2 bg-white/70" />
         <div className="absolute left-1/2 top-1/2 h-20 w-20 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70" />
         <div className="absolute left-1/2 top-0 h-7 w-36 -translate-x-1/2 rounded-b-xl border-2 border-t-0 border-[#1d1d22] bg-white" />
@@ -123,7 +123,7 @@ export function Futbolin({ onClose, blip, onWin }: MiniProps & { onWin: () => vo
           Tú {mine} – {theirs} Rival
         </div>
       </div>
-      <p className="mt-3 min-h-6 text-center font-semibold text-[#1d1d22]" role="status">
+      <p className="mt-3 min-h-6 text-center text-sm font-semibold text-[#1d1d22] sm:text-base" role="status">
         {message}
       </p>
       <div className="relative mt-2 h-7 overflow-hidden rounded-full border-2 border-[#1d1d22] bg-[#f6c3d2]" aria-hidden>
@@ -134,11 +134,11 @@ export function Futbolin({ onClose, blip, onWin }: MiniProps & { onWin: () => vo
       </div>
       <div className="mt-4 flex justify-center gap-3">
         {over ? (
-          <button type="button" className="btn-hard bg-[#f7e8a0] px-5 py-2 font-extrabold" onClick={reset}>
+          <button type="button" className="btn-hard min-h-11 bg-[#f7e8a0] px-5 py-2 font-extrabold" onClick={reset}>
             Jugar otra vez
           </button>
         ) : (
-          <button type="button" className="btn-hard bg-[#f7e8a0] px-6 py-2 text-lg font-extrabold" onClick={shoot} disabled={busy}>
+          <button type="button" className="btn-hard min-h-11 bg-[#f7e8a0] px-6 py-2 text-lg font-extrabold" onClick={shoot} disabled={busy}>
             ¡Chuta!
           </button>
         )}
@@ -265,7 +265,7 @@ export function PingPong({
 
   return (
     <Panel title="Ping pong" onClose={onClose}>
-      <div className="mb-2 flex items-center justify-between font-extrabold text-[#1d1d22]">
+      <div className="mb-2 flex items-center justify-between text-sm font-extrabold text-[#1d1d22] sm:text-base">
         <span>Toques: {score}</span>
         <span className="rounded-full border-2 border-[#1d1d22] bg-[#f4b8c9] px-3 py-0.5 text-sm">
           Récord: {Math.max(best, score)}
@@ -275,18 +275,18 @@ export function PingPong({
         ref={canvasRef}
         width={520}
         height={340}
-        className="w-full touch-none rounded-2xl border-2 border-[#1d1d22]"
+        className="pingpong-canvas touch-none rounded-2xl border-2 border-[#1d1d22]"
         aria-label="Mesa de ping pong: mueve la pala con el ratón o el dedo"
         onPointerMove={(e) => movePaddle(e.clientX)}
         onPointerDown={(e) => movePaddle(e.clientX)}
       />
-      <p className="mt-3 text-center font-semibold text-[#1d1d22]" role="status">
+      <p className="mt-3 text-center text-sm font-semibold text-[#1d1d22] sm:text-base" role="status">
         {state === "ready" && "Mueve la pala con el ratón o el dedo y aguanta el peloteo."}
         {state === "playing" && "¡Sigue, sigue…!"}
         {state === "over" && `Fin del peloteo: ${score} toques. ${score >= best && score > 0 ? "¡Nuevo récord!" : ""}`}
       </p>
       <div className="mt-3 flex justify-center">
-        <button type="button" className="btn-hard bg-[#f7e8a0] px-6 py-2 text-lg font-extrabold" onClick={start}>
+        <button type="button" className="btn-hard min-h-11 bg-[#f7e8a0] px-6 py-2 text-lg font-extrabold" onClick={start}>
           {state === "playing" ? "Reiniciar" : "¡A jugar!"}
         </button>
       </div>
