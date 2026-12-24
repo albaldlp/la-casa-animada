@@ -330,6 +330,36 @@ export function App() {
     return () => observer.disconnect();
   }, []);
 
+  // Altura realmente visible: en Android la barra del navegador y el
+  // teclado recortan la ventana; visualViewport da el alto útil y lo
+  // publicamos como --app-h/--app-top para que la carcasa y los paneles
+  // fijos quepan siempre (con el chat abierto, el juego se encoge y el
+  // cuadro de escribir queda sobre el teclado). Sin visualViewport manda
+  // el CSS (vh/svh/dvh con alternativas).
+  useEffect(() => {
+    const root = document.documentElement;
+    const update = () => {
+      const vv = window.visualViewport;
+      const h = vv ? vv.height : window.innerHeight;
+      const top = vv ? vv.offsetTop : 0;
+      root.style.setProperty("--app-h", `${Math.round(h)}px`);
+      root.style.setProperty("--app-top", `${Math.round(top)}px`);
+    };
+    update();
+    window.addEventListener("resize", update);
+    window.addEventListener("orientationchange", update);
+    window.visualViewport?.addEventListener("resize", update);
+    window.visualViewport?.addEventListener("scroll", update);
+    return () => {
+      window.removeEventListener("resize", update);
+      window.removeEventListener("orientationchange", update);
+      window.visualViewport?.removeEventListener("resize", update);
+      window.visualViewport?.removeEventListener("scroll", update);
+      root.style.removeProperty("--app-h");
+      root.style.removeProperty("--app-top");
+    };
+  }, []);
+
   // Video starts muted so autoplay is allowed; sound toggle unmutes it.
   useEffect(() => {
     const video = videoRef.current;
@@ -589,11 +619,13 @@ export function App() {
 
       // --- camera
       const { w: fw, h: fh } = frameSizeRef.current;
+      // Sin acercar, la casa se ve completa y centrada en cualquier
+      // pantalla (también en vertical): la escala es la que hace caber
+      // todo el escenario en el marco. Con «Acercar» la cámara sigue al
+      // personaje a 2,15× esa escala.
       const contain = Math.min(fw / WORLD_W, fh / WORLD_H);
-      const cover = Math.max(fw / WORLD_W, fh / WORLD_H);
-      const portrait = fw < fh * 1.15;
-      const targetScale = zoomRef.current ? Math.max(contain * 2.15, cover * 1.25) : portrait ? cover * 0.98 : contain;
-      const follow = zoomRef.current || portrait;
+      const targetScale = zoomRef.current ? contain * 2.15 : contain;
+      const follow = zoomRef.current;
       let targetCx = follow ? player.pos.x : WORLD_W / 2;
       let targetCy = follow ? player.pos.y - 30 : WORLD_H / 2;
       const halfW = fw / (2 * targetScale);
@@ -698,21 +730,21 @@ export function App() {
         : "bg-[#e8a33d]";
 
   return (
-    <div className="flex h-dvh flex-col bg-[#d8d8e0] px-3 pb-safe pt-safe text-[#1d1d22] sm:px-5">
+    <div className="app-shell flex flex-col overflow-hidden bg-[#d8d8e0] text-[#1d1d22]">
       {/* Header, La ofi style */}
-      <header className="mx-auto flex w-full max-w-[1400px] items-center justify-between gap-3 py-3">
-        <div className="flex shrink-0 items-center gap-2 text-xl font-black leading-none tracking-tight sm:text-[28px]" aria-label="La casa">
+      <header className="app-header mx-auto flex w-full max-w-[1400px] shrink-0 items-center justify-between gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 text-lg font-black leading-none tracking-tight min-[480px]:gap-2 min-[480px]:text-xl sm:text-[28px]" aria-label="La casa">
           <span>La</span>
-          <span className="-rotate-2 rounded-xl border-2 border-[#1d1d22] bg-[#f4b8c9] px-2.5 py-0.5 shadow-[0_3px_0_#1d1d22]">
+          <span className="-rotate-2 rounded-xl border-2 border-[#1d1d22] bg-[#f4b8c9] px-2 py-0.5 shadow-[0_3px_0_#1d1d22] min-[480px]:px-2.5">
             casa
           </span>
         </div>
-        <div className="flex gap-1.5 sm:gap-2">
-          <button type="button" className="btn-hard whitespace-nowrap px-2 py-1.5 text-xs font-bold sm:px-4 sm:text-sm" onClick={() => setModal("personaje")}>
+        <div className="flex min-w-0 gap-1.5 sm:gap-2">
+          <button type="button" className="btn-hard min-h-10 whitespace-nowrap px-2 py-1.5 text-xs font-bold min-[480px]:px-4 min-[480px]:text-sm" onClick={() => setModal("personaje")}>
             Mi personaje
           </button>
-          <button type="button" className="btn-hard whitespace-nowrap px-2 py-1.5 text-xs font-bold sm:px-4 sm:text-sm" onClick={() => setModal("ayuda")}>
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#1d1d22] text-xs font-black text-white">?</span>
+          <button type="button" className="btn-hard min-h-10 whitespace-nowrap px-2 py-1.5 text-xs font-bold min-[480px]:px-4 min-[480px]:text-sm" onClick={() => setModal("ayuda")}>
+            <span className="hidden h-5 w-5 items-center justify-center rounded-full bg-[#1d1d22] text-xs font-black text-white min-[420px]:flex">?</span>
             Cómo se juega
           </button>
         </div>
@@ -722,7 +754,7 @@ export function App() {
       <main className="mx-auto flex min-h-0 w-full max-w-[1400px] flex-1 flex-col justify-center">
         <div
           ref={frameRef}
-          className="relative mx-auto min-h-0 w-full flex-1 touch-none overflow-hidden rounded-[26px] border-2 border-[#1d1d22] bg-[#d8d8e0] shadow-[0_6px_0_rgba(29,29,34,0.85)] md:aspect-[1680/720] md:w-[min(1400px,100%,calc((100dvh-152px)*2.3333))] md:flex-none"
+          className="game-frame relative mx-auto min-h-0 touch-none overflow-hidden rounded-[20px] border-2 border-[#1d1d22] bg-[#d8d8e0] shadow-[0_6px_0_rgba(29,29,34,0.85)] sm:rounded-[26px]"
           onPointerDown={tapFloor}
           role="application"
           aria-label="La casa: toca el suelo para caminar, usa el joystick o las flechas del teclado"
@@ -872,30 +904,33 @@ export function App() {
           </div>
 
           {/* Fixed UI inside the frame */}
-          <div className="absolute left-3 top-3 z-30 flex gap-2" data-ui>
+          <div className="absolute left-2 top-2 z-30 flex gap-1.5 sm:left-3 sm:top-3 sm:gap-2" data-ui>
             <button
               type="button"
-              className={`btn-hard px-3 py-1.5 text-sm font-extrabold ${zoom ? "" : "bg-[#f7e8a0]"}`}
+              className={`btn-hard min-h-10 whitespace-nowrap px-2.5 py-1.5 text-xs font-extrabold min-[480px]:px-3 min-[480px]:text-sm ${zoom ? "" : "bg-[#f7e8a0]"}`}
               onClick={() => setZoom((z) => !z)}
               aria-pressed={zoom}
+              aria-label={zoom ? "Alejar: ver toda la casa" : "Acercar la cámara a tu personaje"}
             >
-              {zoom ? "Ver toda la casa" : "Acercar"}
+              {zoom ? "Alejar" : "Acercar"}
             </button>
             <button
               type="button"
-              className="btn-hard px-3 py-1.5 text-sm font-extrabold"
+              className={`btn-hard min-h-10 whitespace-nowrap px-2.5 py-1.5 text-xs font-extrabold min-[480px]:px-3 min-[480px]:text-sm ${sound ? "bg-[#f7e8a0]" : ""}`}
               onClick={toggleSound}
               aria-pressed={sound}
               aria-label={sound ? "Silenciar el ambiente de la casa" : "Activar el sonido ambiente de la casa"}
             >
-              {sound ? "Sonido: sí" : "Sonido: no"}
+              <span>
+                Sonido<span className="hidden min-[480px]:inline">{sound ? ": sí" : ": no"}</span>
+              </span>
             </button>
           </div>
 
-          <div className="absolute right-3 top-3 z-30" data-ui>
+          <div className="absolute right-2 top-2 z-30 max-w-[52vw] sm:right-3 sm:top-3" data-ui>
             <button
               type="button"
-              className="btn-hard rounded-full px-3 py-1.5 text-sm font-extrabold"
+              className="btn-hard min-h-10 max-w-full rounded-full px-2.5 py-1.5 text-xs font-extrabold min-[480px]:px-3 min-[480px]:text-sm"
               onClick={() => setPresenceOpen((o) => !o)}
               aria-expanded={presenceOpen}
               aria-label={
@@ -912,7 +947,7 @@ export function App() {
                         : "Sin conexión. Solo tú en casa. Ver detalles"
               }
             >
-              <span className={`h-2.5 w-2.5 rounded-full ${presenceDot}`} aria-hidden />
+              <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${presenceDot}`} aria-hidden />
               {connection.status === "connected" ? (
                 <>
                   <span className="hidden sm:inline">{connection.simulated ? "Prueba local · " : "Conectado · "}</span>
@@ -935,14 +970,14 @@ export function App() {
               )}
             </button>
             {presenceOpen && (
-              <div className="absolute right-0 top-full mt-2 w-64 max-w-[80vw] rounded-2xl border-2 border-[#1d1d22] bg-white p-3 shadow-[0_4px_0_#1d1d22]">
+              <div className="presence-panel absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border-2 border-[#1d1d22] bg-white p-3 shadow-[0_4px_0_#1d1d22]">
                 <p className="mb-1.5 text-xs font-extrabold uppercase tracking-wide text-neutral-500">
                   Jugadores conectados
                 </p>
                 <ul className="space-y-1.5 text-sm font-semibold">
                   {enteredName && (
                     <li className="flex items-center gap-2">
-                      <span className={`h-2.5 w-2.5 rounded-full ${presenceDot}`} aria-hidden /> {enteredName} (tú)
+                      <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${presenceDot}`} aria-hidden /> {enteredName} (tú)
                     </li>
                   )}
                   {remoteList.map((remote) => (
@@ -994,7 +1029,8 @@ export function App() {
 
           {pendingHost && (
             <div
-              className="absolute left-1/2 top-14 z-50 w-[min(440px,92%)] -translate-x-1/2 rounded-3xl border-2 border-[#1d1d22] bg-white p-4 shadow-[0_5px_0_#1d1d22]"
+              className="presence-panel fixed left-1/2 z-50 w-[min(440px,calc(100vw-1.5rem))] -translate-x-1/2 rounded-3xl border-2 border-[#1d1d22] bg-white p-4 shadow-[0_5px_0_#1d1d22]"
+              style={{ top: "calc(var(--app-top, 0px) + 3.5rem)" }}
               role="alertdialog"
               aria-label="Confirmar conexión multijugador"
               data-ui
@@ -1034,7 +1070,7 @@ export function App() {
 
           {fullToast && (
             <div
-              className="zone-toast absolute left-1/2 top-14 z-30 w-max max-w-[92%] -translate-x-1/2 rounded-2xl border-2 border-[#1d1d22] bg-[#fff7cf] px-4 py-2 text-center text-sm font-extrabold shadow-[0_3px_0_#1d1d22]"
+              className="zone-toast absolute left-1/2 top-14 z-30 w-max max-w-[calc(100%-1rem)] -translate-x-1/2 rounded-2xl border-2 border-[#1d1d22] bg-[#fff7cf] px-4 py-2 text-center text-sm font-extrabold shadow-[0_3px_0_#1d1d22]"
               role="status"
             >
               La casa está llena ahora mismo. Puedes pasear por casa y probar a entrar dentro de
@@ -1045,7 +1081,7 @@ export function App() {
           {zoneToast && (
             <div
               key={zoneToast.key}
-              className="zone-toast pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-full border-2 border-[#1d1d22] bg-white px-4 py-1 text-base font-extrabold shadow-[0_3px_0_#1d1d22]"
+              className="zone-toast pointer-events-none absolute left-1/2 top-14 z-30 max-w-[calc(100%-1rem)] -translate-x-1/2 whitespace-nowrap rounded-full border-2 border-[#1d1d22] bg-white px-4 py-1 text-sm font-extrabold shadow-[0_3px_0_#1d1d22] min-[480px]:text-base"
               role="status"
             >
               {zoneToast.label}
@@ -1053,10 +1089,10 @@ export function App() {
           )}
 
           {/* Chat, bottom-left */}
-          <div className="absolute bottom-3 left-3 z-30" data-ui>
+          <div className="absolute bottom-2 left-2 z-30 sm:bottom-3 sm:left-3" data-ui>
             {chatOpen && (
-              <div className="mb-2 w-[min(300px,72vw)] rounded-2xl border-2 border-[#1d1d22] bg-white p-3 shadow-[0_4px_0_#1d1d22]">
-                <div className="mb-2 max-h-32 space-y-1 overflow-y-auto text-sm" aria-live="polite">
+              <div className="chat-panel mb-2 flex w-[min(300px,calc(100vw-1rem))] flex-col rounded-2xl border-2 border-[#1d1d22] bg-white p-3 shadow-[0_4px_0_#1d1d22]">
+                <div className="chat-messages mb-2 min-h-0 space-y-1 overflow-y-auto text-sm" aria-live="polite">
                   {messages.length === 0 && <p className="text-neutral-500">Saluda a quien esté en casa…</p>}
                   {messages.map((m, i) => (
                     <p key={i}>
@@ -1065,7 +1101,7 @@ export function App() {
                   ))}
                 </div>
                 <form
-                  className="flex gap-2"
+                  className="flex shrink-0 gap-2"
                   onSubmit={(e) => {
                     e.preventDefault();
                     sendChat();
@@ -1077,9 +1113,9 @@ export function App() {
                     placeholder="Escribe algo…"
                     aria-label="Mensaje de chat"
                     maxLength={120}
-                    className="min-w-0 flex-1 rounded-xl border-2 border-[#1d1d22] px-3 py-1.5 text-sm outline-none focus:bg-[#fff7cf]"
+                    className="min-w-0 flex-1 rounded-xl border-2 border-[#1d1d22] px-3 py-2 text-base outline-none focus:bg-[#fff7cf]"
                   />
-                  <button type="submit" className="btn-hard bg-[#f7e8a0] px-3 py-1.5 text-sm font-extrabold">
+                  <button type="submit" className="btn-hard shrink-0 bg-[#f7e8a0] px-3 py-1.5 text-sm font-extrabold">
                     Enviar
                   </button>
                 </form>
@@ -1092,7 +1128,7 @@ export function App() {
             )}
             <button
               type="button"
-              className={`btn-hard px-4 py-2 font-extrabold ${chatOpen ? "bg-[#f4b8c9]" : ""}`}
+              className={`btn-hard min-h-11 px-4 py-2 font-extrabold ${chatOpen ? "bg-[#f4b8c9]" : ""}`}
               onClick={() => setChatOpen((o) => !o)}
               aria-expanded={chatOpen}
             >
@@ -1108,7 +1144,7 @@ export function App() {
               data-ui
               role="application"
               aria-label="Joystick para moverte: arrastra la palanca en la dirección que quieras; cuanto más la empujes, más rápido caminas"
-              className="absolute bottom-4 right-4 z-30 hidden h-[132px] w-[132px] touch-none select-none rounded-full border-2 border-[#1d1d22]/80 bg-white/35 shadow-[0_4px_14px_rgba(29,29,34,0.25)] backdrop-blur-[2px] max-[900px]:block [@media(pointer:coarse)]:block"
+              className="joystick-size absolute bottom-3 right-3 z-30 hidden touch-none select-none rounded-full border-2 border-[#1d1d22]/80 bg-white/35 shadow-[0_4px_14px_rgba(29,29,34,0.25)] backdrop-blur-[2px] max-[900px]:block [@media(pointer:coarse)]:block sm:bottom-4 sm:right-4"
               onPointerDown={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -1131,7 +1167,7 @@ export function App() {
               <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] font-black text-[#1d1d22]/45" aria-hidden>▶</span>
               <div
                 ref={joystickKnobRef}
-                className="absolute left-1/2 top-1/2 h-[58px] w-[58px] rounded-full border-2 border-[#1d1d22] bg-[#f7e8a0] shadow-[0_3px_0_#1d1d22]"
+                className="absolute left-1/2 top-1/2 h-[44%] w-[44%] rounded-full border-2 border-[#1d1d22] bg-[#f7e8a0] shadow-[0_3px_0_#1d1d22]"
                 style={{ transform: "translate(-50%, -50%)" }}
                 aria-hidden
               >
@@ -1144,10 +1180,10 @@ export function App() {
               interactivo, grande y fijo sobre el joystick (sin taparlo ni
               tapar el chat). En escritorio sigue valiendo la tecla E. */}
           {nearSpot && enteredName && !modal && !minigame && !chatOpen && (
-            <div className="absolute bottom-6 right-6 z-30 max-[900px]:bottom-[10.25rem] max-[900px]:right-4 [@media(pointer:coarse)]:bottom-[10.25rem] [@media(pointer:coarse)]:right-4" data-ui>
+            <div className="interact-btn-wrap absolute bottom-6 right-6 z-30" data-ui>
               <button
                 type="button"
-                className="btn-hard min-h-14 max-w-[72vw] whitespace-nowrap bg-[#f7e8a0] px-5 py-3 text-lg font-extrabold shadow-[0_4px_0_#1d1d22]"
+                className="btn-hard min-h-12 max-w-[calc(100vw-1.5rem)] bg-[#f7e8a0] px-4 py-2.5 text-center text-base font-extrabold leading-tight shadow-[0_4px_0_#1d1d22] min-[480px]:px-5 min-[480px]:py-3 min-[480px]:text-lg"
                 onClick={() => interact(nearSpot)}
                 aria-label={`${nearSpot.id === "tv" && tvOn ? "Apagar la tele" : nearSpot.label} (toca el botón o pulsa la tecla E)`}
               >
@@ -1176,11 +1212,11 @@ export function App() {
 
           {/* Mi personaje modal */}
           {modal === "personaje" && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center overflow-y-auto bg-black/30 p-3" data-ui>
-              <div className="w-full max-w-[620px] rounded-3xl border-2 border-[#1d1d22] bg-white p-4 shadow-[0_6px_0_#1d1d22] sm:p-5">
+            <div className="modal-overlay bg-black/30" data-ui>
+              <div className="modal-panel character-panel w-full max-w-[620px] rounded-3xl border-2 border-[#1d1d22] bg-white p-3 shadow-[0_6px_0_#1d1d22] sm:p-5">
                 <h2 className="mb-3 text-xl font-extrabold">Mi personaje</h2>
-                <div className="flex flex-col gap-4 sm:flex-row">
-                  <div className="mx-auto flex h-36 w-28 shrink-0 items-end justify-center rounded-3xl border-2 border-[#1d1d22] bg-[#f6c3d2] p-2 sm:h-64 sm:w-48 sm:p-3">
+                <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
+                  <div className="character-preview mx-auto flex shrink-0 items-end justify-center rounded-3xl border-2 border-[#1d1d22] bg-[#f6c3d2] p-2 sm:p-3">
                     <div className="h-full">
                       <Blob outfit={outfit} title="Vista previa de tu personaje" />
                     </div>
@@ -1199,7 +1235,7 @@ export function App() {
                         setNameError("");
                       }}
                       placeholder="¿Cómo te llamas?"
-                      className="w-full rounded-xl border-2 border-[#1d1d22] px-3 py-2 font-semibold outline-none focus:bg-[#fff7cf]"
+                      className="w-full rounded-xl border-2 border-[#1d1d22] px-3 py-2 text-base font-semibold outline-none focus:bg-[#fff7cf]"
                     />
                     {nameError && (
                       <p className="mt-1 text-sm font-semibold text-[#b3261e]" role="alert">
@@ -1213,14 +1249,14 @@ export function App() {
                           type="button"
                           role="tab"
                           aria-selected={tab === key}
-                          className={`btn-hard px-2 py-1 text-xs font-bold sm:px-3 sm:text-sm ${tab === key ? "bg-[#1d1d22] text-white" : ""}`}
+                          className={`btn-hard min-h-9 px-2 py-1 text-xs font-bold sm:px-3 sm:text-sm ${tab === key ? "bg-[#1d1d22] text-white" : ""}`}
                           onClick={() => setTab(key)}
                         >
                           {ACCESSORIES[key].tab}
                         </button>
                       ))}
                     </div>
-                    <div className="mt-3 grid grid-cols-4 gap-1.5 sm:gap-2">
+                    <div className="options-grid mt-3 grid grid-cols-4 gap-1.5 sm:gap-2">
                       {ACCESSORIES[tab].options.map((option) => {
                         const preview: Outfit = { ...EMPTY_OUTFIT, [tab]: option.id };
                         const selected = outfit[tab] === option.id;
@@ -1230,14 +1266,14 @@ export function App() {
                             type="button"
                             aria-pressed={selected}
                             aria-label={`${ACCESSORIES[tab].tab}: ${option.label}`}
-                            className={`flex flex-col items-center gap-1 rounded-2xl border-2 p-2 ${
+                            className={`option-btn flex flex-col items-center gap-1 rounded-2xl border-2 p-2 ${
                               selected
                                 ? "border-[#1d1d22] bg-[#fff7cf] shadow-[0_3px_0_#1d1d22]"
                                 : "border-neutral-300 bg-white hover:border-[#1d1d22]"
                             }`}
                             onClick={() => setOutfit((prev) => ({ ...prev, [tab]: option.id }))}
                           >
-                            <span className="h-12 w-9 sm:h-16 sm:w-12">
+                            <span className="option-icon">
                               <Blob outfit={preview} title={option.label} />
                             </span>
                             <span className="text-center text-[11px] font-bold leading-tight sm:text-xs">{option.label}</span>
@@ -1247,15 +1283,15 @@ export function App() {
                     </div>
                   </div>
                 </div>
-                <div className="mt-4 flex items-center justify-between gap-3">
-                  <p className="text-sm text-neutral-500">
+                <div className="character-footer mt-4 flex flex-wrap items-center justify-between gap-3">
+                  <p className="min-w-[170px] flex-1 text-sm text-neutral-500">
                     {records.bestPingpong > 0 || records.futbolinWins > 0
                       ? `Récord ping pong: ${records.bestPingpong} · Partidos de futbolín ganados: ${records.futbolinWins}`
                       : "Tu nombre se verá sobre tu muñequito."}
                   </p>
                   <button
                     type="button"
-                    className="btn-hard shrink-0 bg-[#f7e8a0] px-6 py-2 text-lg font-extrabold"
+                    className="btn-hard min-h-11 shrink-0 bg-[#f7e8a0] px-6 py-2 text-lg font-extrabold"
                     onClick={handleSaveProfile}
                   >
                     Guardar
@@ -1267,10 +1303,10 @@ export function App() {
 
           {/* Cómo se juega modal */}
           {modal === "ayuda" && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/35 p-3" data-ui>
-              <div className="w-full max-w-[520px] rounded-3xl border-2 border-[#1d1d22] bg-[#23232b] p-5 text-white shadow-[0_6px_0_#1d1d22] sm:p-6">
-                <h2 className="mb-3 text-2xl font-extrabold">Cómo se juega</h2>
-                <ul className="space-y-2.5 font-medium leading-snug">
+            <div className="modal-overlay bg-black/35" data-ui>
+              <div className="modal-panel help-panel w-full max-w-[520px] rounded-3xl border-2 border-[#1d1d22] bg-[#23232b] p-4 text-white shadow-[0_6px_0_#1d1d22] sm:p-6">
+                <h2 className="mb-3 text-xl font-extrabold sm:text-2xl">Cómo se juega</h2>
+                <ul className="help-list space-y-2 text-sm font-medium leading-snug sm:space-y-2.5 sm:text-base">
                   <li>Muévete con las flechas del teclado o tocando el suelo. En el móvil, arrastra el joystick de la esquina: cuanto más lo empujes, más rápido caminas (a fondo, corres).</li>
                   <li>Con Mayús corres.</li>
                   <li>Mi personaje: tu nombre y tus accesorios.</li>
@@ -1280,11 +1316,11 @@ export function App() {
                     podréis hablar por el chat. Arriba a la derecha ves quién está dentro.
                   </li>
                   <li>Acércate a los minijuegos para jugar: futbolín, ping pong, la tele, la cocina y la bañera. Cuando estés cerca aparecerá un botón grande con la acción: tócalo para jugar (en el ordenador también vale la tecla E).</li>
-                  <li>Con «Acercar» la cámara te sigue por la casa.</li>
+                  <li>La casa se ve entera y centrada; con «Acercar» la cámara te sigue de cerca y con «Alejar» vuelves a verla completa. En el móvil, en horizontal se ve más grande.</li>
                 </ul>
                 <button
                   type="button"
-                  className="btn-hard mt-5 w-full bg-[#f7e8a0] px-6 py-2.5 text-lg font-extrabold"
+                  className="btn-hard mt-5 min-h-11 w-full bg-[#f7e8a0] px-6 py-2.5 text-lg font-extrabold"
                   onClick={() => setModal(null)}
                 >
                   ¡A explorar la casa!
@@ -1295,7 +1331,7 @@ export function App() {
         </div>
       </main>
 
-      <footer className="mx-auto hidden w-full max-w-[1400px] py-2.5 text-center text-sm font-medium text-[#5c5c66] sm:block">
+      <footer className="app-footer mx-auto w-full max-w-[1400px] shrink-0 py-2.5 text-center text-sm font-medium text-[#5c5c66]">
         Flechas o WASD para moverte · Mayús para correr · en el móvil, el joystick de la esquina · toca el botón de acción o pulsa E para interactuar · toca el suelo para caminar hasta allí
       </footer>
     </div>
