@@ -75,7 +75,7 @@ const indexHtml = `<!doctype html>
 <html lang="es">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no, interactive-widget=resizes-content" />
     <meta name="color-scheme" content="light" />
     <meta name="description" content="La casa: entra, ponte tu jersey navideño y pasea por la casa con quien esté conectado." />
     <link rel="icon" href="data:," />
